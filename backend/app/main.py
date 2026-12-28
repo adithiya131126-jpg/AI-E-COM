@@ -651,10 +651,14 @@ def order_history(customer_id: str, account: dict | None = Depends(get_optional_
     return [row for row in rows if row.get("customer_id") == customer_id]
 
 
-@app.get("/api/wishlist/{customer_id}")
-def read_wishlist(customer_id: str, account: dict | None = Depends(get_optional_account)) -> list[str]:
+def wishlist_product_ids(customer_id: str, account: dict | None) -> list[str]:
     require_customer_access(customer_id, account)
     return [row["product_id"] for row in data_store.read_collection("wishlists") if row.get("customer_id") == customer_id]
+
+
+@app.get("/api/wishlist/{customer_id}")
+def read_wishlist(customer_id: str, account: dict | None = Depends(get_optional_account)) -> list[str]:
+    return wishlist_product_ids(customer_id, account)
 
 
 @app.post("/api/wishlist/toggle")
@@ -672,4 +676,4 @@ def toggle_wishlist(item: WishlistRequest, account: dict | None = Depends(get_op
         event_type = "wishlist_add"
     data_store.write_collection("wishlists", rows)
     log_event(item.customer_id, item.product_id, event_type)
-    return {"saved": not saved, "product_ids": read_wishlist(item.customer_id)}
+    return {"saved": not saved, "product_ids": wishlist_product_ids(item.customer_id, account)}

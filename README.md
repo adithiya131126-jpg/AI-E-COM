@@ -174,4 +174,8 @@ Open <http://localhost:5173>. Stop with `Ctrl+C`, then run `docker compose down`
 
 AWS deployment is being prepared in phases. See [DEPLOYMENT.md](DEPLOYMENT.md) for the production Compose, Nginx, PostgreSQL migration, backup, restore, TLS, update, and rollback procedures. See [AWS_DEPLOYMENT_CHECKLIST.md](AWS_DEPLOYMENT_CHECKLIST.md) for the launch gates. This repository does not create AWS resources; public launch still needs AWS account access, a selected region, a domain, an approved budget, and a production customer account UI. Never put credentials in source control. `.env`, `.env.production`, service account key files, local JSON data, generated certificates, database backups, and build output are ignored by Git.
 
-For the Docker-free Netlify + Render + managed PostgreSQL preparation, see [NETLIFY_DEPLOYMENT.md](NETLIFY_DEPLOYMENT.md). The root `netlify.toml` and `render.yaml` contain deployment settings only; they do not deploy services or create a database by themselves. Keep provider credentials in the hosting dashboards.
+For the Docker-free Render + Netlify deployment preparation, see [RENDER_DEPLOYMENT.md](RENDER_DEPLOYMENT.md) and [NETLIFY_DEPLOYMENT.md](NETLIFY_DEPLOYMENT.md). `render.yaml` defines the Render FastAPI web service and Render PostgreSQL database; `netlify.toml` defines the Vite frontend build. Neither file creates resources or deploys services. Keep provider credentials in the provider dashboards.
+
+See [DEPLOYMENT_CHECKLIST.md](DEPLOYMENT_CHECKLIST.md) for pre-deploy, deploy, post-deploy, rollback, and security gates. See [BACKUP_RESTORE.md](BACKUP_RESTORE.md) for database backup and restore procedures.
+
+Cloudflare Workers were evaluated and are not the application runtime: the bundle and pandas/scikit-learn/SQLAlchemy stack exceed Cloudflare Worker limits. Cloudflare may optionally remain as DNS/CDN infrastructure only.

@@ -73,6 +73,11 @@ class Settings(BaseSettings):
             raise RuntimeError("ADMIN_EMAIL and ADMIN_PASSWORD must be configured in production.")
         if self.data_backend.lower() != "postgres":
             raise RuntimeError("DATA_BACKEND must be postgres in production.")
+        if not self.database_url:
+            raise RuntimeError("DATABASE_URL must be configured in production.")
+        database_scheme = self.database_url.split("://", 1)[0].lower()
+        if database_scheme not in {"postgres", "postgresql", "postgresql+psycopg"}:
+            raise RuntimeError("DATABASE_URL must use a PostgreSQL connection string.")
         if self.demo_mode or self.synthetic_demo_data:
             raise RuntimeError("DEMO_MODE and SYNTHETIC_DEMO_DATA must be false in production.")
         if any(

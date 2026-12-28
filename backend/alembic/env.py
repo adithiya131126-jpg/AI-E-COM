@@ -10,8 +10,16 @@ from app.models import Base
 config = context.config
 if config.config_file_name:
     fileConfig(config.config_file_name)
-if settings.database_url and config.get_main_option("sqlalchemy.url").startswith("postgresql+psycopg://localhost/streetlane"):
+
+configured_url = config.get_main_option("sqlalchemy.url") or ""
+default_url = "postgresql+psycopg://localhost/streetlane"
+if settings.database_url and configured_url in (default_url, ""):
     config.set_main_option("sqlalchemy.url", normalize_postgres_url(settings.database_url).replace("%", "%%"))
+elif configured_url and configured_url != default_url:
+    # An explicit URL supplied to Alembic (tests, one-off tooling, or offline mode).
+    pass
+elif not context.is_offline_mode() and settings.app_env.lower() == "production":
+    raise RuntimeError("DATABASE_URL must be set for Alembic migrations.")
 
 target_metadata = Base.metadata
 

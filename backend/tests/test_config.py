@@ -13,6 +13,9 @@ from app.config import (
 from app.database import normalize_postgres_url
 
 
+PRODUCTION_DATABASE_URL = "postgresql://user:pass@db.example.test:5432/streetlane"
+
+
 class SettingsTests(unittest.TestCase):
     def test_gmail_app_password_normalization_removes_whitespace(self):
         self.assertEqual(normalize_gmail_app_password(" abcd\tefgh ijkl\nmnop "), "abcdefghijklmnop")
@@ -60,6 +63,7 @@ class SettingsTests(unittest.TestCase):
             _env_file=None,
             app_env="production",
             data_backend="postgres",
+            database_url=PRODUCTION_DATABASE_URL,
             jwt_secret_key="x" * 48,
             admin_email="admin@example.test",
             admin_password="test-only-password",
@@ -75,6 +79,7 @@ class SettingsTests(unittest.TestCase):
                 _env_file=None,
                 app_env="production",
                 data_backend="postgres",
+                database_url=PRODUCTION_DATABASE_URL,
                 jwt_secret_key="x" * 48,
                 admin_email="admin@example.test",
                 admin_password="test-only-password",
@@ -89,6 +94,7 @@ class SettingsTests(unittest.TestCase):
             _env_file=None,
             app_env="production",
             data_backend="postgres",
+            database_url=PRODUCTION_DATABASE_URL,
             jwt_secret_key="x" * 48,
             admin_email="admin@example.test",
             admin_password="test-only-password",
@@ -104,6 +110,7 @@ class SettingsTests(unittest.TestCase):
             _env_file=None,
             app_env="production",
             data_backend="postgres",
+            database_url=PRODUCTION_DATABASE_URL,
             jwt_secret_key="x" * 48,
             admin_email="admin@example.test",
             admin_password="test-only-password",
@@ -119,6 +126,7 @@ class SettingsTests(unittest.TestCase):
                 _env_file=None,
                 app_env="production",
                 data_backend="postgres",
+                database_url=PRODUCTION_DATABASE_URL,
                 jwt_secret_key="x" * 48,
                 admin_email="admin@example.test",
                 admin_password="test-only-password",
@@ -133,6 +141,7 @@ class SettingsTests(unittest.TestCase):
             _env_file=None,
             app_env="production",
             data_backend="postgres",
+            database_url=PRODUCTION_DATABASE_URL,
             jwt_secret_key="x" * 48,
             admin_email="admin@example.test",
             admin_password="test-only-password",
@@ -142,6 +151,60 @@ class SettingsTests(unittest.TestCase):
             cors_origins="",
         )
         with self.assertRaisesRegex(RuntimeError, "ALLOW_LIVE_CAMPAIGNS"):
+            production.validate_production()
+
+    def test_production_requires_database_url(self):
+        production = Settings(
+            _env_file=None,
+            app_env="production",
+            data_backend="postgres",
+            database_url="",
+            jwt_secret_key="x" * 48,
+            admin_email="admin@example.test",
+            admin_password="test-only-password",
+            demo_mode=False,
+            synthetic_demo_data=False,
+            cors_origins="",
+        )
+        with self.assertRaisesRegex(RuntimeError, "DATABASE_URL"):
+            production.validate_production()
+
+    def test_production_accepts_provider_postgres_schemes(self):
+        for url in (
+            "postgres://user:pass@db.example.test:5432/streetlane",
+            "postgresql://user:pass@db.example.test:5432/streetlane",
+            "postgresql+psycopg://user:pass@db.example.test:5432/streetlane",
+        ):
+            with self.subTest(scheme=url.split("://", 1)[0]):
+                production = Settings(
+                    _env_file=None,
+                    app_env="production",
+                    data_backend="postgres",
+                    database_url=url,
+                    jwt_secret_key="x" * 48,
+                    admin_email="admin@example.test",
+                    admin_password="test-only-password",
+                    demo_mode=False,
+                    synthetic_demo_data=False,
+                    netlify_site_url="https://streetlane-example.netlify.app",
+                    cors_origins="https://streetlane-example.netlify.app",
+                )
+                production.validate_production()
+
+    def test_production_rejects_non_postgres_database_url(self):
+        production = Settings(
+            _env_file=None,
+            app_env="production",
+            data_backend="postgres",
+            database_url="mysql://user:pass@db.example.test:3306/streetlane",
+            jwt_secret_key="x" * 48,
+            admin_email="admin@example.test",
+            admin_password="test-only-password",
+            demo_mode=False,
+            synthetic_demo_data=False,
+            cors_origins="",
+        )
+        with self.assertRaisesRegex(RuntimeError, "PostgreSQL"):
             production.validate_production()
 
     def test_provider_postgres_urls_use_the_configured_psycopg3_driver(self):

@@ -9,7 +9,6 @@ from sqlalchemy.orm import sessionmaker
 
 from app.config import settings
 from app.database import make_engine
-from app.models import Base
 from app.postgres_store import SQLAlchemyDataStore
 
 
@@ -31,24 +30,45 @@ def backup_json_data(data_dir: Path, backup_root: Path) -> Path:
 def migrate(data_dir: Path, backup_root: Path) -> tuple[Path, dict[str, int]]:
     backup_path = backup_json_data(data_dir, backup_root)
     engine = make_engine()
-    Base.metadata.create_all(engine)
     sessions = sessionmaker(bind=engine, expire_on_commit=False)
     store = SQLAlchemyDataStore(sessions)
-    counts = {}
-    names = list(IMPORT_ORDER)
-    names.extend(path.stem for path in sorted(data_dir.glob("*.json")) if path.stem not in names)
-    for name in names:
-        path = data_dir / f"{name}.json"
-        if not path.exists():
-            continue
-        with path.open("r", encoding="utf-8") as file:
-            rows = json.load(file)
-        if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
-            raise ValueError(f"Collection {name} must be a JSON array of objects.")
-        store.write_collection(name, rows)
-        counts[name] = len(rows)
-    engine.dispose()
-    return backup_path, counts
+    try:
+        if not store.schema_ready():
+            raise RuntimeError("Alembic schema is not ready. Run `alembic upgrade head` first.")
+
+        names = list(IMPORT_ORDER)
+        names.extend(path.stem for path in sorted(data_dir.glob("*.json")) if path.stem not in names)
+        imported_rows: dict[str, list[dict]] = {}
+        for name in names:
+            path = data_dir / f"{name}.json"
+            if not path.exists():
+                continue
+            with path.open("r", encoding="utf-8") as file:
+                rows = json.load(file)
+            if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+                raise ValueError(f"Collection {name} must be a JSON array of objects.")
+            imported_rows[name] = rows
+
+        populated = [name for name in imported_rows if store.read_collection(name)]
+        if populated:
+            raise RuntimeError(
+                "Import stopped because the target has existing collection data: "
+                + ", ".join(populated)
+                + ". Use a fresh staging database to preserve existing records."
+            )
+
+        counts = {}
+        for name, rows in imported_rows.items():
+            store.write_collection(name, rows)
+            actual_count = len(store.read_collection(name))
+            if actual_count != len(rows):
+                raise RuntimeError(
+                    f"Collection {name} count mismatch after import: expected {len(rows)}, got {actual_count}."
+                )
+            counts[name] = actual_count
+        return backup_path, counts
+    finally:
+        engine.dispose()
 
 
 def main() -> None:

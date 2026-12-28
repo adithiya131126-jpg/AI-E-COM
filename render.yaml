@@ -1,8 +1,15 @@
+databases:
+  - name: streetlane-db
+    databaseName: streetlane
+    databaseUser: streetlane
+    plan: free
+    postgresMajorVersion: "16"
+
 services:
   - type: web
     name: streetlane-api
     runtime: python
-    plan: starter
+    plan: free
     rootDir: backend
     buildCommand: pip install -r requirements.txt
     preDeployCommand: alembic upgrade head
@@ -11,7 +18,7 @@ services:
     autoDeployTrigger: off
     envVars:
       - key: PYTHON_VERSION
-        value: 3.12.8
+        value: "3.14"
       - key: APP_ENV
         value: production
       - key: DATA_BACKEND
@@ -27,7 +34,9 @@ services:
       - key: ALLOW_LIVE_CAMPAIGNS
         value: "false"
       - key: DATABASE_URL
-        sync: false
+        fromDatabase:
+          name: streetlane-db
+          property: databaseURL
       - key: JWT_SECRET_KEY
         sync: false
       - key: ADMIN_EMAIL

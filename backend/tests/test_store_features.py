@@ -90,10 +90,11 @@ class StoreFeatureTests(unittest.TestCase):
 
     def test_wishlist_is_server_persisted_and_logged_as_customer_activity(self):
         store = sample_store()
-        with patch.object(main, "data_store", store):
-            added = main.toggle_wishlist(main.WishlistRequest(customer_id="customer-a", product_id="p1"))
-            saved_ids = main.read_wishlist("customer-a")
-            removed = main.toggle_wishlist(main.WishlistRequest(customer_id="customer-a", product_id="p1"))
+        account = {"id": "customer-a", "role": "customer", "email": "demo@example.test"}
+        with patch.object(main, "data_store", store), patch.object(main.settings, "demo_mode", False):
+            added = main.toggle_wishlist(main.WishlistRequest(customer_id="customer-a", product_id="p1"), account)
+            saved_ids = main.wishlist_product_ids("customer-a", account)
+            removed = main.toggle_wishlist(main.WishlistRequest(customer_id="customer-a", product_id="p1"), account)
 
         self.assertTrue(added["saved"])
         self.assertEqual(saved_ids, ["p1"])
