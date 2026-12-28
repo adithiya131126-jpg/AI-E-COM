@@ -1,5 +1,5 @@
 # STREETLANE production environment.
-# Provider: Render backend (FastAPI) + Render PostgreSQL + Netlify frontend (React/Vite).
+# Provider: Render backend (FastAPI) + Render PostgreSQL + Cloudflare Pages frontend (React/Vite).
 # Copy values into the provider dashboards only. Never commit this file.
 # All values are placeholders; replace them with real secrets generated locally.
 
@@ -29,9 +29,10 @@ JWT_ACCESS_TOKEN_MINUTES=60
 ADMIN_EMAIL=
 ADMIN_PASSWORD=
 
-# Exact HTTPS origin of the Netlify production site, no trailing slash.
-NETLIFY_SITE_URL=
-# Must equal NETLIFY_SITE_URL exactly (one origin, no trailing slash).
+# Exact HTTPS origin of the Cloudflare Pages production site, no trailing slash.
+FRONTEND_SITE_URL=
+# Must equal FRONTEND_SITE_URL exactly (one origin, no trailing slash).
+# Deprecated alias: NETLIFY_SITE_URL is still read by config.py if FRONTEND_SITE_URL is unset.
 CORS_ORIGINS=
 
 # Optional Gmail SMTP for campaigns; never set these in frontend variables.
@@ -42,5 +43,5 @@ CAMPAIGN_SCHEDULE_HOURS=24
 CAMPAIGN_ABANDONED_HOURS=24
 CAMPAIGN_INACTIVE_DAYS=30
 
-# Frontend public API URL (not a secret); set in Netlify site environment variables.
+# Frontend public API URL (not a secret); set in Cloudflare Pages environment variables.
 VITE_API_URL=

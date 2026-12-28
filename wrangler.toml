@@ -1,0 +1,23 @@
+# Cloudflare Pages configuration for STREETLANE frontend
+# Deploy via Cloudflare Pages dashboard connected to this GitHub repository.
+# Build settings are configured in the Cloudflare Pages dashboard:
+#   Build command:   npm ci && npm run build
+#   Build directory: dist
+#   Root directory:  frontend
+#
+# This wrangler.toml supports local development with `wrangler pages dev`.
+# It does not create or modify Cloudflare resources by itself.
+
+name = "streetlane-frontend"
+compatibility_date = "2026-12-28"
+
+[pages]
+build_command = "npm ci && npm run build"
+build_output_directory = "dist"
+root = "frontend"
+
+[vars]
+# VITE_API_URL is set in the Cloudflare Pages dashboard environment variables.
+# It must point to the Render backend origin (HTTPS, no trailing slash).
+# Do not put backend secrets here.
+VITE_API_URL = ""

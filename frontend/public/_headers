@@ -1,0 +1,15 @@
+# Cloudflare Pages security headers
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Frame-Options: DENY
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+
+# No-cache for the SPA shell so users always get the latest HTML
+/index.html
+  Cache-Control: no-cache
+
+# Long-lived, immutable cache for hashed asset files
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable

@@ -1,3 +1,16 @@
+# This file has been superseded by Cloudflare Pages deployment.
+#
+# The STREETLANE frontend is now deployed to Cloudflare Pages (not Netlify).
+# See CLOUDFLARE_PAGES_RENDER_DEPLOYMENT.md for dashboard setup instructions.
+#
+# Build settings for Cloudflare Pages (configured in dashboard):
+#   Build command:   npm ci && npm run build
+#   Build directory: dist
+#   Root directory:  frontend
+#
+# SPA fallback and security headers are served from frontend/public/_redirects
+# and frontend/public/_headers (copied into dist/ by Vite).
+
 [build]
   base = "frontend"
   command = "npm ci && npm run build"
@@ -6,26 +19,9 @@
 [build.environment]
   NODE_VERSION = "22"
 
+# The redirect below is retained only for reference.
+# Cloudflare Pages SPA fallback is defined in frontend/public/_redirects.
 [[redirects]]
   from = "/*"
   to = "/index.html"
   status = 200
-
-[[headers]]
-  for = "/*"
-  [headers.values]
-    X-Content-Type-Options = "nosniff"
-    Referrer-Policy = "strict-origin-when-cross-origin"
-    X-Frame-Options = "DENY"
-    Permissions-Policy = "camera=(), microphone=(), geolocation=()"
-    Strict-Transport-Security = "max-age=31536000; includeSubDomains"
-
-[[headers]]
-  for = "/index.html"
-  [headers.values]
-    Cache-Control = "no-cache"
-
-[[headers]]
-  for = "/assets/*"
-  [headers.values]
-    Cache-Control = "public, max-age=31536000, immutable"

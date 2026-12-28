@@ -43,6 +43,9 @@ class Settings(BaseSettings):
     # Disabled by default. start.bat explicitly enables it for localhost development.
     local_admin_mode: bool = False
     cors_origins: str = ""
+    frontend_site_url: str = ""
+    # Deprecated: kept for backward compatibility with existing Render dashboard settings.
+    # FRONTEND_SITE_URL takes precedence when both are set.
     netlify_site_url: str = ""
     log_level: str = "INFO"
     database_pool_size: int = Field(default=5, ge=1, le=50)
@@ -88,6 +91,10 @@ class Settings(BaseSettings):
         netlify_origin = self.netlify_site_url.strip().rstrip("/")
         if netlify_origin and self.cors_origin_list != [netlify_origin]:
             raise RuntimeError("Production CORS_ORIGINS must exactly match NETLIFY_SITE_URL.")
+        frontend_origin = self.frontend_site_url.strip().rstrip("/")
+        effective_origin = frontend_origin or netlify_origin
+        if effective_origin and self.cors_origin_list != [effective_origin]:
+            raise RuntimeError("Production CORS_ORIGINS must exactly match FRONTEND_SITE_URL.")
         if not self.campaign_test_mode and not self.allow_live_campaigns:
             raise RuntimeError("Live campaign delivery requires ALLOW_LIVE_CAMPAIGNS=true after production email verification.")
 
