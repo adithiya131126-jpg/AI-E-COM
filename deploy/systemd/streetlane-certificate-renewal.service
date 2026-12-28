@@ -1,0 +1,10 @@
+[Unit]
+Description=Renew STREETLANE Let's Encrypt certificate
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+User=streetlane
+WorkingDirectory=/opt/streetlane
+ExecStart=/opt/streetlane/deploy/scripts/renew-certificate.sh

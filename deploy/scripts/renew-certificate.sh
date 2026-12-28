@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+cd "$ROOT_DIR"
+docker compose --env-file .env.production -f docker-compose.production.yml --profile tools run --rm certbot \
+  renew --webroot -w /var/www/certbot --quiet
+docker compose --env-file .env.production -f docker-compose.production.yml exec -T frontend nginx -s reload

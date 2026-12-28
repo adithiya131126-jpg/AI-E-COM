@@ -1,0 +1,52 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    profiles: ["postgres"]
+    environment:
+      POSTGRES_DB: streetlane
+      POSTGRES_USER: streetlane
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+    volumes:
+      - streetlane_postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U streetlane -d streetlane"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  backend:
+    build: ./backend
+    environment:
+      DATA_BACKEND: ${DATA_BACKEND:-json}
+      DATA_DIR: /app/data
+      DATABASE_URL: ${DATABASE_URL:-}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-}
+      JWT_ACCESS_TOKEN_MINUTES: ${JWT_ACCESS_TOKEN_MINUTES:-60}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      SYNTHETIC_DEMO_DATA: ${SYNTHETIC_DEMO_DATA:-true}
+      DEMO_MODE: ${DEMO_MODE:-true}
+      LOCAL_ADMIN_MODE: ${LOCAL_ADMIN_MODE:-false}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
+      GMAIL_ADDRESS: ${GMAIL_ADDRESS:-}
+      GMAIL_APP_PASSWORD: ${GMAIL_APP_PASSWORD:-}
+      TEST_EMAIL: ${TEST_EMAIL:-}
+      CAMPAIGN_TEST_MODE: ${CAMPAIGN_TEST_MODE:-true}
+      CAMPAIGN_SCHEDULE_HOURS: ${CAMPAIGN_SCHEDULE_HOURS:-24}
+      CAMPAIGN_ABANDONED_HOURS: ${CAMPAIGN_ABANDONED_HOURS:-24}
+      CAMPAIGN_INACTIVE_DAYS: ${CAMPAIGN_INACTIVE_DAYS:-30}
+    volumes:
+      - ./backend/data:/app/data
+    ports:
+      - "127.0.0.1:8000:8000"
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: http://localhost:8000
+    ports:
+      - "127.0.0.1:5173:80"
+    depends_on:
+      - backend
+
+volumes:
+  streetlane_postgres:

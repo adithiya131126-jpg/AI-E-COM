@@ -1,0 +1,163 @@
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from app.config import (
+    PROJECT_ROOT_ENV_FILE,
+    Settings,
+    gmail_app_password_configuration_error,
+    normalize_gmail_app_password,
+)
+from app.database import normalize_postgres_url
+
+
+class SettingsTests(unittest.TestCase):
+    def test_gmail_app_password_normalization_removes_whitespace(self):
+        self.assertEqual(normalize_gmail_app_password(" abcd\tefgh ijkl\nmnop "), "abcdefghijklmnop")
+
+    def test_validation_accepts_exactly_16_characters_after_normalization(self):
+        self.assertIsNone(gmail_app_password_configuration_error("abcd efgh ijkl mnop"))
+        self.assertIsNotNone(gmail_app_password_configuration_error("abcd efgh ijkl mno"))
+        self.assertIsNotNone(gmail_app_password_configuration_error("abcd efgh ijkl mnopq"))
+
+    def test_settings_use_project_root_env_file(self):
+        expected = Path(__file__).resolve().parents[2] / ".env"
+        self.assertEqual(PROJECT_ROOT_ENV_FILE, expected)
+        self.assertEqual(Path(Settings.model_config["env_file"]), expected)
+
+    def test_settings_load_and_normalize_password_from_env_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            env_file = Path(directory) / ".env"
+            env_file.write_text("GMAIL_APP_PASSWORD=abcd efgh ijkl mnop\n", encoding="utf-8")
+
+            loaded = Settings(_env_file=env_file)
+
+        self.assertEqual(loaded.gmail_app_password, "abcdefghijklmnop")
+        self.assertIsNone(gmail_app_password_configuration_error(loaded.gmail_app_password))
+
+    def test_empty_process_environment_does_not_override_env_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            env_file = Path(directory) / ".env"
+            env_file.write_text("GMAIL_APP_PASSWORD=abcd efgh ijkl mnop\n", encoding="utf-8")
+            with patch.dict(os.environ, {"GMAIL_APP_PASSWORD": ""}):
+                loaded = Settings(_env_file=env_file)
+
+        self.assertEqual(loaded.gmail_app_password, "abcdefghijklmnop")
+
+    def test_nonempty_process_environment_override_is_normalized(self):
+        with tempfile.TemporaryDirectory() as directory:
+            env_file = Path(directory) / ".env"
+            env_file.write_text("GMAIL_APP_PASSWORD=zzzz zzzz zzzz zzzz\n", encoding="utf-8")
+            with patch.dict(os.environ, {"GMAIL_APP_PASSWORD": "abcd efgh ijkl mnop"}):
+                loaded = Settings(_env_file=env_file)
+
+        self.assertEqual(loaded.gmail_app_password, "abcdefghijklmnop")
+
+    def test_production_settings_require_postgres_jwt_admin_and_non_demo_mode(self):
+        production = Settings(
+            _env_file=None,
+            app_env="production",
+            data_backend="postgres",
+            jwt_secret_key="x" * 48,
+            admin_email="admin@example.test",
+            admin_password="test-only-password",
+            demo_mode=False,
+            synthetic_demo_data=False,
+            local_admin_mode=False,
+            cors_origins="",
+        )
+        production.validate_production()
+
+        with self.assertRaisesRegex(RuntimeError, "LOCAL_ADMIN_MODE"):
+            Settings(
+                _env_file=None,
+                app_env="production",
+                data_backend="postgres",
+                jwt_secret_key="x" * 48,
+                admin_email="admin@example.test",
+                admin_password="test-only-password",
+                demo_mode=False,
+                synthetic_demo_data=False,
+                local_admin_mode=True,
+                cors_origins="",
+            ).validate_production()
+
+    def test_production_rejects_local_cors_origins(self):
+        production = Settings(
+            _env_file=None,
+            app_env="production",
+            data_backend="postgres",
+            jwt_secret_key="x" * 48,
+            admin_email="admin@example.test",
+            admin_password="test-only-password",
+            demo_mode=False,
+            synthetic_demo_data=False,
+            cors_origins="http://localhost:5173",
+        )
+        with self.assertRaisesRegex(RuntimeError, "CORS_ORIGINS"):
+            production.validate_production()
+
+    def test_production_cors_must_exactly_match_the_netlify_site(self):
+        production = Settings(
+            _env_file=None,
+            app_env="production",
+            data_backend="postgres",
+            jwt_secret_key="x" * 48,
+            admin_email="admin@example.test",
+            admin_password="test-only-password",
+            demo_mode=False,
+            synthetic_demo_data=False,
+            netlify_site_url="https://streetlane-example.netlify.app/",
+            cors_origins="https://streetlane-example.netlify.app",
+        )
+        production.validate_production()
+
+        with self.assertRaisesRegex(RuntimeError, "exactly match"):
+            Settings(
+                _env_file=None,
+                app_env="production",
+                data_backend="postgres",
+                jwt_secret_key="x" * 48,
+                admin_email="admin@example.test",
+                admin_password="test-only-password",
+                demo_mode=False,
+                synthetic_demo_data=False,
+                netlify_site_url="https://streetlane-example.netlify.app",
+                cors_origins="https://other-site.netlify.app",
+            ).validate_production()
+
+    def test_production_keeps_live_campaigns_disabled_until_explicitly_allowed(self):
+        production = Settings(
+            _env_file=None,
+            app_env="production",
+            data_backend="postgres",
+            jwt_secret_key="x" * 48,
+            admin_email="admin@example.test",
+            admin_password="test-only-password",
+            demo_mode=False,
+            synthetic_demo_data=False,
+            campaign_test_mode=False,
+            cors_origins="",
+        )
+        with self.assertRaisesRegex(RuntimeError, "ALLOW_LIVE_CAMPAIGNS"):
+            production.validate_production()
+
+    def test_provider_postgres_urls_use_the_configured_psycopg3_driver(self):
+        self.assertEqual(
+            normalize_postgres_url("postgres://user:pass@db.example.test:5432/streetlane"),
+            "postgresql+psycopg://user:pass@db.example.test:5432/streetlane",
+        )
+        self.assertEqual(
+            normalize_postgres_url("postgresql://user:pass@db.example.test/streetlane"),
+            "postgresql+psycopg://user:pass@db.example.test/streetlane",
+        )
+        self.assertEqual(
+            normalize_postgres_url("postgresql+psycopg://user:pass@db.example.test/streetlane"),
+            "postgresql+psycopg://user:pass@db.example.test/streetlane",
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

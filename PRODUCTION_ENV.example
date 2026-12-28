@@ -1,0 +1,46 @@
+# Copy this file to .env.production on the EC2 host. Never commit .env.production.
+APP_ENV=production
+DATA_BACKEND=postgres
+DATA_DIR=/app/data
+LOCAL_ADMIN_MODE=false
+DEMO_MODE=false
+SYNTHETIC_DEMO_DATA=false
+CORS_ORIGINS=
+LOG_LEVEL=INFO
+
+# Use the private RDS endpoint. URL-encode special characters in the database password.
+DATABASE_URL='postgresql+psycopg://streetlane:REPLACE_WITH_URL_ENCODED_PASSWORD@RDS_PRIVATE_ENDPOINT:5432/streetlane?sslmode=verify-full&sslrootcert=/etc/ssl/certs/rds-global-bundle.pem'
+PGHOST=RDS_PRIVATE_ENDPOINT
+PGPORT=5432
+PGDATABASE=streetlane
+PGUSER=streetlane
+PGPASSWORD='REPLACE_WITH_DATABASE_PASSWORD'
+PGSSLMODE=verify-full
+PGSSLROOTCERT=/etc/ssl/certs/rds-global-bundle.pem
+DATABASE_POOL_SIZE=5
+DATABASE_MAX_OVERFLOW=5
+DATABASE_POOL_TIMEOUT_SECONDS=30
+DATABASE_POOL_RECYCLE_SECONDS=1800
+
+# Generate a unique value with the PowerShell command in DEPLOYMENT.md.
+JWT_SECRET_KEY=
+JWT_ACCESS_TOKEN_MINUTES=60
+ADMIN_EMAIL=
+ADMIN_PASSWORD=
+
+# Keep test mode true until mail is intentionally verified for production.
+GMAIL_ADDRESS=
+GMAIL_APP_PASSWORD=
+TEST_EMAIL=
+CAMPAIGN_TEST_MODE=true
+ALLOW_LIVE_CAMPAIGNS=false
+CAMPAIGN_SCHEDULE_HOURS=24
+CAMPAIGN_ABANDONED_HOURS=24
+CAMPAIGN_INACTIVE_DAYS=30
+
+# VITE_API_URL empty means same-origin /api calls through Nginx.
+VITE_API_URL=
+NGINX_CONFIG_FILE=./deploy/nginx/bootstrap-http.conf
+IMAGE_TAG=production
+CERTBOT_EMAIL=replace-with-an-operations-email
+DOMAIN_NAME=replace-with-your-domain

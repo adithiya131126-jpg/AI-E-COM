@@ -1,0 +1,46 @@
+services:
+  - type: web
+    name: streetlane-api
+    runtime: python
+    plan: starter
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    preDeployCommand: alembic upgrade head
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips=*
+    healthCheckPath: /api/health
+    autoDeployTrigger: off
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: APP_ENV
+        value: production
+      - key: DATA_BACKEND
+        value: postgres
+      - key: LOCAL_ADMIN_MODE
+        value: "false"
+      - key: DEMO_MODE
+        value: "false"
+      - key: SYNTHETIC_DEMO_DATA
+        value: "false"
+      - key: CAMPAIGN_TEST_MODE
+        value: "true"
+      - key: ALLOW_LIVE_CAMPAIGNS
+        value: "false"
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET_KEY
+        sync: false
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: NETLIFY_SITE_URL
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: GMAIL_ADDRESS
+        sync: false
+      - key: GMAIL_APP_PASSWORD
+        sync: false
+      - key: TEST_EMAIL
+        sync: false
