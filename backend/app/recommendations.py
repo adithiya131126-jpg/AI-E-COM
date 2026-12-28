@@ -1,13 +1,18 @@
 """Small content and event based recommendations for the demo shop."""
 
-import pandas as pd
-from sklearn.feature_extraction.text import TfidfVectorizer
 import math
 from datetime import datetime, timezone
 
-from sklearn.metrics.pairwise import cosine_similarity
-
 EVENT_WEIGHTS = {"view": 1.0, "wishlist_add": 1.8, "add_to_cart": 2.0, "purchase": 3.0}
+
+
+def _cosine_similarity(vec_a: list[float], vec_b: list[float]) -> float:
+    dot = sum(a * b for a, b in zip(vec_a, vec_b))
+    norm_a = math.sqrt(sum(a * a for a in vec_a))
+    norm_b = math.sqrt(sum(b * b for b in vec_b))
+    if norm_a == 0 or norm_b == 0:
+        return 0.0
+    return dot / (norm_a * norm_b)
 
 
 def popularity_scores(products: list[dict], events: list[dict]) -> dict[str, float]:
@@ -27,6 +32,42 @@ def popular_products(products: list[dict], events: list[dict], limit: int = 5) -
     return ranked[:limit]
 
 
+def _tfidf_vectors(texts: list[str]) -> list[list[float]]:
+    """Compute TF-IDF vectors for a list of text strings."""
+    # Tokenize
+    tokenized = []
+    for text in texts:
+        tokens = text.lower().split()
+        tokenized.append(tokens)
+
+    # Compute IDF
+    n_docs = len(tokenized)
+    df: dict[str, int] = {}
+    for tokens in tokenized:
+        seen = set(tokens)
+        for token in seen:
+            df[token] = df.get(token, 0) + 1
+
+    idf: dict[str, float] = {}
+    for token, count in df.items():
+        idf[token] = math.log((1 + n_docs) / (1 + count)) + 1
+
+    # Compute TF-IDF vectors
+    vocab = sorted(df.keys())
+    vocab_index = {token: i for i, token in enumerate(vocab)}
+    vectors = []
+    for tokens in tokenized:
+        tf: dict[str, int] = {}
+        for token in tokens:
+            tf[token] = tf.get(token, 0) + 1
+        vec = [0.0] * len(vocab)
+        for token, count in tf.items():
+            if token in vocab_index:
+                vec[vocab_index[token]] = count * idf.get(token, 0.0)
+        vectors.append(vec)
+    return vectors
+
+
 def recommend_products(
     customer_id: str,
     products: list[dict],
@@ -39,27 +80,69 @@ def recommend_products(
 
     product_ids = [product["id"] for product in products]
     product_by_id = {product["id"]: product for product in products}
-    history = pd.DataFrame(events)
-    if history.empty or "event_type" not in history:
+
+    # Build history
+    history = events
+    if not history:
         return _popular_recommendations(products, events, set(), limit)
 
-    history["strength"] = [recency_weighted_event_strength(event) for event in events]
-    history = history.dropna(subset=["strength"])
-    customer_history = history[history["customer_id"] == customer_id]
-    if customer_history.empty:
+    # Check if customer has events
+    customer_events = [e for e in events if e.get("customer_id") == customer_id]
+    if not customer_events:
         return _popular_recommendations(products, events, set(), limit)
 
-    bought_ids = set(customer_history.loc[customer_history["event_type"] == "purchase", "product_id"])
-    other_activity = customer_history[customer_history["event_type"] != "purchase"]
-    if other_activity.empty:
+    # Compute event strengths
+    strengths = [recency_weighted_event_strength(e) for e in events]
+    filtered_events = [(e, s) for e, s in zip(events, strengths) if s > 0]
+    if not filtered_events:
+        return _popular_recommendations(products, events, set(), limit)
+
+    customer_history = [(e, s) for e, s in filtered_events if e.get("customer_id") == customer_id]
+    if not customer_history:
+        return _popular_recommendations(products, events, set(), limit)
+
+    bought_ids = {e.get("product_id") for e, s in customer_history if e.get("event_type") == "purchase"}
+    other_activity = [(e, s) for e, s in customer_history if e.get("event_type") != "purchase"]
+    if not other_activity:
         return _popular_recommendations(products, events, bought_ids, limit)
 
-    matrix = history.pivot_table(
-        index="customer_id", columns="product_id", values="strength", aggfunc="sum", fill_value=0,
-    ).reindex(columns=product_ids, fill_value=0).fillna(0)
-    user_vector = matrix.loc[customer_id].to_numpy(dtype=float)
-    item_similarity = cosine_similarity(matrix.T)
+    # Build user-item matrix
+    # matrix[customer_id][product_id] = sum of strengths
+    matrix: dict[str, dict[str, float]] = {}
+    for e, s in filtered_events:
+        cid = e.get("customer_id")
+        pid = e.get("product_id")
+        if cid is None or pid is None:
+            continue
+        matrix.setdefault(cid, {})
+        matrix[cid][pid] = matrix[cid].get(pid, 0.0) + s
 
+    # Ensure all product_ids are columns
+    for cid in matrix:
+        for pid in product_ids:
+            matrix[cid].setdefault(pid, 0.0)
+
+    if customer_id not in matrix:
+        return _popular_recommendations(products, events, bought_ids, limit)
+
+    user_vector = [matrix[customer_id].get(pid, 0.0) for pid in product_ids]
+
+    # Item similarity: cosine similarity between product columns
+    # item_similarity[i][j] = cosine similarity between product i and product j
+    # Build column vectors
+    item_vectors = []
+    for pid in product_ids:
+        col = [matrix.get(cid, {}).get(pid, 0.0) for cid in matrix]
+        item_vectors.append(col)
+
+    item_similarity_matrix = []
+    for i in range(len(product_ids)):
+        row = []
+        for j in range(len(product_ids)):
+            row.append(_cosine_similarity(item_vectors[i], item_vectors[j]))
+        item_similarity_matrix.append(row)
+
+    # Content similarity: TF-IDF on product text
     text_rows = [
         " ".join([
             product.get("name", ""), product.get("category", ""),
@@ -67,21 +150,46 @@ def recommend_products(
         ])
         for product in products
     ]
-    text_vectors = TfidfVectorizer(stop_words="english", ngram_range=(1, 2)).fit_transform(text_rows)
-    content_similarity = cosine_similarity(text_vectors)
+    text_vectors = _tfidf_vectors(text_rows)
+    content_similarity_matrix = []
+    for i in range(len(products)):
+        row = []
+        for j in range(len(products)):
+            row.append(_cosine_similarity(text_vectors[i], text_vectors[j]))
+        content_similarity_matrix.append(row)
 
-    own_history = customer_history.groupby("product_id")["strength"].sum()
-    profile = [own_history.get(product_id, 0.0) for product_id in product_ids]
-    content_scores = content_similarity @ profile
-    if content_scores.max() > 0:
-        content_scores = content_scores / content_scores.max()
+    # Customer profile: weighted sum of content vectors for products they interacted with
+    own_history: dict[str, float] = {}
+    for e, s in customer_history:
+        pid = e.get("product_id")
+        if pid is not None:
+            own_history[pid] = own_history.get(pid, 0.0) + s
 
-    collaborative_scores = item_similarity @ user_vector
-    if collaborative_scores.max() > 0:
-        collaborative_scores = collaborative_scores / collaborative_scores.max()
+    profile = [own_history.get(pid, 0.0) for pid in product_ids]
+
+    # content_scores = content_similarity @ profile
+    content_scores = []
+    for i in range(len(products)):
+        score = sum(content_similarity_matrix[i][j] * profile[j] for j in range(len(products)))
+        content_scores.append(score)
+
+    max_content = max(content_scores) if content_scores and max(content_scores) > 0 else 1.0
+    if max_content > 0:
+        content_scores = [s / max_content for s in content_scores]
+
+    # collaborative_scores = item_similarity @ user_vector
+    collaborative_scores = []
+    for i in range(len(products)):
+        score = sum(item_similarity_matrix[i][j] * user_vector[j] for j in range(len(products)))
+        collaborative_scores.append(score)
+
+    max_collab = max(collaborative_scores) if collaborative_scores and max(collaborative_scores) > 0 else 1.0
+    if max_collab > 0:
+        collaborative_scores = [s / max_collab for s in collaborative_scores]
 
     popular_scores = popularity_scores(products, events)
     max_popular = max(popular_scores.values(), default=0.0) or 1.0
+
     scored = []
     for index, product_id in enumerate(product_ids):
         if product_id in bought_ids:
@@ -95,7 +203,7 @@ def recommend_products(
     scored.sort(key=lambda row: (-row[0], row[4]["id"]))
     picks = []
     for _, content_score, collaborative_score, index, product in scored[:limit]:
-        reason = _reason(index, content_score, collaborative_score, products, content_similarity, item_similarity, user_vector)
+        reason = _reason(index, content_score, collaborative_score, products, content_similarity_matrix, item_similarity_matrix, user_vector)
         picks.append({**product, "reason": reason})
 
     if len(picks) < limit:
@@ -106,16 +214,16 @@ def recommend_products(
 
 def _reason(index, content_score, collaborative_score, products, content_similarity, item_similarity, user_vector):
     if content_score >= collaborative_score and content_score > 0.05:
-        related = content_similarity[index] * user_vector
+        related = [content_similarity[index][j] * user_vector[j] for j in range(len(products))]
         related[index] = 0
-        source_index = int(related.argmax())
+        source_index = max(range(len(related)), key=lambda i: related[i])
         if related[source_index] > 0:
             return f"Similar to {products[source_index]['name']}"
         return f"Matches your {products[index]['category']} interest"
 
-    related = item_similarity[index] * user_vector
+    related = [item_similarity[index][j] * user_vector[j] for j in range(len(products))]
     related[index] = 0
-    source_index = int(related.argmax())
+    source_index = max(range(len(related)), key=lambda i: related[i])
     if related[source_index] > 0:
         return f"Often explored with {products[source_index]['name']}"
     return "Popular with shoppers"
