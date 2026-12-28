@@ -1,10 +1,3 @@
-databases:
-  - name: streetlane-db
-    databaseName: streetlane
-    databaseUser: streetlane
-    plan: free
-    postgresMajorVersion: "16"
-
 services:
   - type: web
     name: streetlane-api
@@ -34,9 +27,7 @@ services:
       - key: ALLOW_LIVE_CAMPAIGNS
         value: "false"
       - key: DATABASE_URL
-        fromDatabase:
-          name: streetlane-db
-          property: databaseURL
+        sync: false
       - key: JWT_SECRET_KEY
         sync: false
       - key: ADMIN_EMAIL
