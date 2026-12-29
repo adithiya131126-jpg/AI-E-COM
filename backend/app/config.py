@@ -40,8 +40,8 @@ class Settings(BaseSettings):
     admin_password: str = ""
     synthetic_demo_data: bool = True
     demo_mode: bool = True
-    # Disabled by default. start.bat explicitly enables it for localhost development.
-    local_admin_mode: bool = False
+    # None means local development defaults on and production defaults off.
+    local_admin_mode: bool | None = None
     cors_origins: str = ""
     frontend_site_url: str = ""
     # Deprecated: kept for backward compatibility with existing Render dashboard settings.
@@ -65,10 +65,16 @@ class Settings(BaseSettings):
     def cors_origin_list(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
 
+    @property
+    def local_admin_enabled(self) -> bool:
+        if self.app_env.strip().lower() == "production":
+            return False
+        return self.local_admin_mode if self.local_admin_mode is not None else True
+
     def validate_production(self) -> None:
         if self.app_env.lower() != "production":
             return
-        if self.local_admin_mode:
+        if self.local_admin_mode is True:
             raise RuntimeError("LOCAL_ADMIN_MODE must be false in production.")
         if len(self.jwt_secret_key) < 32:
             raise RuntimeError("JWT_SECRET_KEY must contain at least 32 characters in production.")

@@ -108,6 +108,25 @@ class AuthService:
             self.store.write_collection("users", users)
         return self._authenticated_response(user)
 
+    def login_admin(self, email: str, password: str) -> dict:
+        """Authenticate the admin UI with actionable account and password errors."""
+        self._require_secret()
+        normalized_email = email.strip().casefold()
+        users = self.store.read_collection("users")
+        user = next((row for row in users if row.get("email", "").casefold() == normalized_email), None)
+        if not user or user.get("role") != "admin":
+            raise AuthError("Admin account not found. Run backend/reset_admin.py to create it.")
+        if not user.get("password_hash"):
+            raise AuthError("Admin password is not configured. Run backend/reset_admin.py to set it.")
+        try:
+            password_hasher.verify(user["password_hash"], password)
+        except (VerifyMismatchError, VerificationError, InvalidHashError):
+            raise AuthError("Password is incorrect.") from None
+        if password_hasher.check_needs_rehash(user["password_hash"]):
+            user["password_hash"] = password_hasher.hash(password)
+            self.store.write_collection("users", users)
+        return self._authenticated_response(user)
+
     def _authenticated_response(self, user: dict) -> dict:
         now = datetime.now(timezone.utc)
         token = jwt.encode({

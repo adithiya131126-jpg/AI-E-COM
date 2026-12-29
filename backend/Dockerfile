@@ -3,6 +3,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY app ./app
+COPY reset_admin.py ./reset_admin.py
 COPY alembic.ini ./alembic.ini
 COPY alembic ./alembic
 COPY migrate_json_to_postgres.py ./migrate_json_to_postgres.py

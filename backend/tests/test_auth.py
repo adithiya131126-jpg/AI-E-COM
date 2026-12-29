@@ -73,6 +73,14 @@ class AuthServiceTests(unittest.TestCase):
         self.assertEqual(admin["password_hash"], first["password_hash"])
         self.assertEqual(self.auth.login("admin@example.test", "a-long-admin-password")["user"]["role"], "admin")
 
+    def test_admin_login_reports_missing_account_and_wrong_password(self):
+        with self.assertRaisesRegex(AuthError, "Admin account not found"):
+            self.auth.login_admin("missing@example.test", "a-long-admin-password")
+        self.auth.initialize_admin("admin@example.test", "a-long-admin-password")
+        with self.assertRaisesRegex(AuthError, "Password is incorrect"):
+            self.auth.login_admin("admin@example.test", "wrong-password")
+        self.assertEqual(self.auth.login_admin("admin@example.test", "a-long-admin-password")["user"]["role"], "admin")
+
     def test_authentication_requires_a_configured_signing_secret(self):
         unconfigured = AuthService(self.store, "")
         with self.assertRaisesRegex(RuntimeError, "JWT_SECRET_KEY"):
@@ -91,7 +99,7 @@ class AuthServiceTests(unittest.TestCase):
         from unittest.mock import patch
 
         request = make_request("127.0.0.1", "localhost:8000")
-        with patch("app.main.get_current_user", return_value={"role": "customer"}):
+        with patch("app.main.settings.local_admin_mode", False), patch("app.main.get_current_user", return_value={"role": "customer"}):
             with self.assertRaises(HTTPException) as customer_to_admin:
                 require_admin(request, None)
             self.assertEqual(customer_to_admin.exception.status_code, 403)
@@ -135,6 +143,31 @@ class AuthServiceTests(unittest.TestCase):
             with self.assertRaises(HTTPException) as denied:
                 require_admin(make_request("127.0.0.1", "localhost:8000"), None)
         self.assertEqual(denied.exception.status_code, 401)
+
+    def test_local_admin_mode_is_never_enabled_in_production_even_if_misconfigured(self):
+        from unittest.mock import patch
+        from app import main
+
+        with patch.object(main.settings, "local_admin_mode", True), patch.object(main.settings, "app_env", "production"):
+            with self.assertRaises(HTTPException) as denied:
+                require_admin(make_request("127.0.0.1", "localhost:8000"), None)
+        self.assertEqual(denied.exception.status_code, 401)
+
+    def test_production_admin_sign_in_uses_password_and_signed_token(self):
+        from unittest.mock import patch
+        from fastapi.security import HTTPAuthorizationCredentials
+        from app import main
+        from app.main import LoginRequest
+
+        self.auth.initialize_admin("admin@example.test", "a-long-admin-password")
+        local_request = make_request("127.0.0.1", "localhost:8000")
+        with patch.object(main, "auth_service", self.auth), patch.object(main.settings, "app_env", "production"), patch.object(main.settings, "local_admin_mode", True):
+            result = main.admin_login(LoginRequest(email="admin@example.test", password="a-long-admin-password"))
+            credentials = HTTPAuthorizationCredentials(scheme="Bearer", credentials=result["access_token"])
+            authorized = require_admin(local_request, credentials)
+
+        self.assertEqual(authorized["role"], "admin")
+        self.assertEqual(authorized["email"], "admin@example.test")
 
     def test_admin_routes_require_the_admin_role_dependency(self):
         from app.main import app, require_admin

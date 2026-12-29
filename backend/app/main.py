@@ -236,11 +236,16 @@ def is_local_admin_request(request: Request) -> bool:
     return host == "localhost" or host == "127.0.0.1" or host == "::1"
 
 
+def local_admin_access_enabled(request: Request) -> bool:
+    """Keep the local shortcut loopback-only and impossible in production."""
+    return settings.local_admin_enabled and is_local_admin_request(request)
+
+
 def require_admin(
     request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
 ) -> dict:
-    if settings.local_admin_mode and is_local_admin_request(request):
+    if local_admin_access_enabled(request):
         return {"id": "local-admin", "role": "admin", "email": "Local development"}
     user = get_current_user(credentials)
     if user["role"] != "admin":
@@ -251,7 +256,7 @@ def require_admin(
 @app.get("/api/admin/access-mode")
 def admin_access_mode(request: Request) -> dict[str, bool]:
     """Tell the frontend whether this request qualifies for localhost demo access."""
-    return {"local_admin": bool(settings.local_admin_mode and is_local_admin_request(request))}
+    return {"local_admin": local_admin_access_enabled(request)}
 
 
 def get_optional_account(credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme)) -> dict | None:
@@ -293,6 +298,16 @@ def register(request: RegisterRequest) -> dict:
 def login(request: LoginRequest) -> dict:
     try:
         return auth_service.login(request.email, request.password)
+    except RuntimeError as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
+    except AuthError as error:
+        raise HTTPException(status_code=401, detail=str(error)) from error
+
+
+@app.post("/api/admin/auth/login", dependencies=[Depends(limit_auth_login)])
+def admin_login(request: LoginRequest) -> dict:
+    try:
+        return auth_service.login_admin(request.email, request.password)
     except RuntimeError as error:
         raise HTTPException(status_code=503, detail=str(error)) from error
     except AuthError as error:

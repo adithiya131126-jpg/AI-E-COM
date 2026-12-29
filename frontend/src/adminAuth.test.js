@@ -17,7 +17,7 @@ test('admin sign in posts credentials only to backend and returns an admin token
     },
   })
 
-  assert.equal(request.url, 'http://localhost:8000/api/auth/login')
+  assert.equal(request.url, 'http://localhost:8000/api/admin/auth/login')
   assert.equal(request.options.method, 'POST')
   assert.deepEqual(JSON.parse(request.options.body), {
     email: 'admin@example.test', password: 'dummy-test-password',
@@ -44,9 +44,32 @@ test('login failures show the backend authentication message', async () => {
       apiUrl: 'http://localhost:8000', email: 'admin@example.test', password: 'wrong-test-password',
       fetchImpl: async () => ({
         ok: false,
-        json: async () => ({ detail: 'Email or password is incorrect.' }),
+        json: async () => ({ detail: 'Password is incorrect.' }),
       }),
     }),
-    /Email or password is incorrect/,
+    /Password is incorrect/,
+  )
+})
+
+test('backend connection failures show a clear message', async () => {
+  await assert.rejects(
+    signInAdmin({
+      apiUrl: 'http://localhost:8000', email: 'admin@example.test', password: 'dummy-test-password',
+      fetchImpl: async () => { throw new TypeError('Failed to fetch') },
+    }),
+    /Backend is not reachable/,
+  )
+})
+
+test('missing admin account message is shown clearly', async () => {
+  await assert.rejects(
+    signInAdmin({
+      apiUrl: 'http://localhost:8000', email: 'missing@example.test', password: 'dummy-test-password',
+      fetchImpl: async () => ({
+        ok: false,
+        json: async () => ({ detail: 'Admin account not found. Run backend/reset_admin.py to create it.' }),
+      }),
+    }),
+    /Admin account not found/,
   )
 })

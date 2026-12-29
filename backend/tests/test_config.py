@@ -17,6 +17,10 @@ PRODUCTION_DATABASE_URL = "postgresql://user:pass@db.example.test:5432/streetlan
 
 
 class SettingsTests(unittest.TestCase):
+    def test_local_admin_mode_defaults_on_for_local_development(self):
+        self.assertTrue(Settings(_env_file=None).local_admin_enabled)
+        self.assertFalse(Settings(_env_file=None, app_env="production").local_admin_enabled)
+
     def test_gmail_app_password_normalization_removes_whitespace(self):
         self.assertEqual(normalize_gmail_app_password(" abcd\tefgh ijkl\nmnop "), "abcdefghijklmnop")
 

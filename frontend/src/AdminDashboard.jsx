@@ -41,7 +41,7 @@ export default function AdminDashboard() {
     let active = true
     discoverAdminAccess({ apiUrl })
       .then((access) => { if (active && access) setAccessToken(access) })
-      .catch(() => { if (active) setError('Could not connect to the dashboard API. Start the backend and refresh.') })
+      .catch(() => { if (active) setError('Backend is not reachable. Start the backend and refresh this page.') })
     return () => { active = false }
   }, [])
 
@@ -250,7 +250,7 @@ export default function AdminDashboard() {
   }
 
   if (error) return <main className="admin-shell"><a className="admin-shop-name" href="/">STREETLANE</a><p className="admin-error">{error}</p></main>
-  if (!accessToken) return <main className="admin-shell"><header className="admin-header"><a className="admin-shop-name" href="/">STREETLANE</a><a className="back-to-shop" href="/">View shop</a></header><main className="admin-content"><section className="admin-panel admin-login-panel"><p className="admin-eyebrow">Restricted access</p><h1>Admin sign in</h1><p>Use the admin account configured in the backend environment.</p><form className="admin-login-form" onSubmit={signIn}><label>Email<input type="email" value={authEmail} onChange={(event) => setAuthEmail(event.target.value)} autoComplete="username" required /></label><label>Password<input type="password" value={authPassword} onChange={(event) => setAuthPassword(event.target.value)} autoComplete="current-password" required /></label><button className="campaign-run-button" type="submit" disabled={authLoading || !authEmail || !authPassword}>{authLoading ? 'Signing in…' : 'Sign in'}</button>{authError && <p className="admin-error" role="alert">{authError}</p>}</form></section></main></main>
+  if (!accessToken) return <main className="admin-shell"><header className="admin-header"><a className="admin-shop-name" href="/">STREETLANE</a><a className="back-to-shop" href="/">View shop</a></header><main className="admin-content"><section className="admin-panel admin-login-panel"><p className="admin-eyebrow">Restricted access</p><h1>Admin sign in</h1><p>Local loopback development opens without sign-in. For hosted admin access, use the account configured in the backend. A missing account can be created or reset with <code>python reset_admin.py</code> from the backend folder.</p><form className="admin-login-form" onSubmit={signIn}><label>Email<input type="email" value={authEmail} onChange={(event) => setAuthEmail(event.target.value)} autoComplete="username" required /></label><label>Password<input type="password" value={authPassword} onChange={(event) => setAuthPassword(event.target.value)} autoComplete="current-password" required /></label><button className="campaign-run-button" type="submit" disabled={authLoading || !authEmail || !authPassword}>{authLoading ? 'Signing in…' : 'Sign in'}</button>{authError && <p className="admin-error" role="alert">{authError}</p>}</form></section></main></main>
   if (!data) return <main className="admin-shell"><a className="admin-shop-name" href="/">STREETLANE</a><p className="admin-loading">Loading dashboard…</p></main>
 
   const maxSales = Math.max(...data.weekly_sales.map((day) => day.sales), 1)

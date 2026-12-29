@@ -14,7 +14,9 @@ Set `DATA_BACKEND=postgres`, `DATABASE_URL`, and `POSTGRES_PASSWORD` in the proj
 
 For production account authentication, configure a random `JWT_SECRET_KEY` of at least 32 characters and set `ADMIN_EMAIL` plus `ADMIN_PASSWORD` to bootstrap the first admin account. The password is stored as an Argon2 hash. Customer registration is available at `POST /api/auth/register`, login at `POST /api/auth/login`, and the current account at `GET /api/auth/me`; the current local storefront does not show customer login or registration screens. Admin API routes require a signed bearer token unless the explicitly enabled localhost development mode applies. Customer registration cannot grant an admin role. Access tokens are kept in frontend memory and are not persisted in browser storage.
 
-`LOCAL_ADMIN_MODE` defaults to `false` and must remain false in production. The included `start.bat` enables it only in its local backend process. In this mode, admin APIs skip JWT only when the backend sees both a loopback client address and a localhost/loopback Host. Requests from other hosts or remote clients still require a valid admin JWT. Do not enable this mode behind a public reverse proxy.
+Local development enables `LOCAL_ADMIN_MODE` by default, and `start.bat` explicitly enables it. Admin APIs skip JWT only when the backend sees both a loopback client address and a localhost/loopback Host. Production startup rejects this setting, and production requests always require a valid admin JWT. To start the backend manually on Windows, set `$env:LOCAL_ADMIN_MODE = 'true'` before launching Uvicorn.
+
+To create or reset an admin in the currently configured JSON or PostgreSQL data store, run `python reset_admin.py` from the `backend` folder. The script displays the target database without showing credentials and prompts for the password without echoing it.
 
 The existing app continues to use its JSON-compatible collection interface. PostgreSQL uses SQLAlchemy and the normalized domain schema while maintaining a compatibility collection view for current storefront and campaign modules. This supports incremental migration without breaking the current features.
 
